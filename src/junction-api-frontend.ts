@@ -124,9 +124,12 @@ export class JunctionFrontend {
             return { path: path2, content, type, modified, ttl, headers }
         }
 
+        /*  request references of HTTP/REST route  */
+        type RouteRefs = { Params: { path: string } }
+
         /*  generate HTTP response  */
         const makeResponse = (
-            h:         Hapi.ResponseToolkit<Hapi.ReqRefDefaults>,
+            h:         Hapi.ResponseToolkit<RouteRefs>,
             content:   Buffer,
             type?:     string,
             modified?: number,
@@ -144,7 +147,7 @@ export class JunctionFrontend {
         }
 
         /*  configure HTTP/REST route  */
-        this.hapi.route({
+        this.hapi.route<RouteRefs>({
             method:  "GET",
             path:    `${url.pathname ?? "/"}{path*}`,
             handler: async (request, h) => {

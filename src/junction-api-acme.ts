@@ -94,7 +94,7 @@ export class JunctionAcme {
         this.options.logger.info("acme: starting HTTP-01 challenge service: " +
             `"http://${this.options.addr}:${this.options.port}/"`)
         const hapi = Hapi.server({ address: this.options.addr, port: this.options.port })
-        hapi.route({
+        hapi.route<{ Params: { token: string } }>({
             method:  "GET",
             path:    "/.well-known/acme-challenge/{token}",
             handler: (request, h) => {

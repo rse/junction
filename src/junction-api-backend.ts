@@ -274,9 +274,12 @@ export class JunctionBackend {
         /*  utility function for determine MIME type  */
         const detectMimeType = async (path: string): Promise<string> => {
             const detectedType = await fileTypeFromFile(path)
-            if (detectedType)
+            const lookupType   = lookup(path)
+
+            /*  content detection reports any XML-based format (e.g. SVG) just as
+                generic XML, so prefer the more specific extension-based type there  */
+            if (detectedType && !(detectedType.mime === "application/xml" && lookupType !== false))
                 return detectedType.mime
-            const lookupType = lookup(path)
             if (lookupType !== false)
                 return lookupType
             return "application/octet-stream"
