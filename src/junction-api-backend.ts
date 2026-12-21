@@ -205,7 +205,9 @@ export class JunctionBackend {
         })
         this.mqttp = mqttp
         mqttp.on("log", async (log) => {
-            const pinoLevel = (log.level === "warning" ? "warn" : log.level) as LogLevel
+            /*  demote the per-message MQTT+ traffic, which otherwise floods
+                the info level, e.g. with every chunk of a fetched resource  */
+            const pinoLevel = (log.level === "info" ? "debug" : log.level === "warning" ? "warn" : log.level) as LogLevel
             if (this.logger.isLevelEnabled(pinoLevel)) {
                 await log.resolve()
                 this.logger[pinoLevel](`MQTT+: ${log.msg}`)
