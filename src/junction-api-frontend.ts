@@ -43,6 +43,14 @@ import type { JunctionLogger, LogLevel, LogSink } from "./junction-api-logger.js
 const clientTtl = 60 * 60 * 1000
 const cacheTtl  = 8 * 60 * 60 * 1000
 
+/*  the chunk size (in bytes) and the number of unacknowledged chunks of a
+    resource streamed from the backend, much larger than the MQTT+ defaults
+    (16 KiB, 4 chunks), as a fetch crosses several brokers and the flow
+    control otherwise needs one round-trip per 64 KiB of a resource, where
+    neither the brokers nor the proxies limit the size of a message  */
+const streamChunkSize   = 8 * 1024 * 1024
+const streamChunkCredit = 2
+
 /*  cache entry type  */
 interface Asset {
     path?:     string
@@ -312,8 +320,10 @@ export class JunctionFrontend {
         const prefixReP = topicPrefix === "" ? "" : `${prefixRe}\\/`
         const topicRe   = new RegExp(`^${prefixReP}(.+)\\/([^/]+)\\/([^/]+)$`)
         const mqttp = new MQTTp<API>(mqtt, {
-            timeout: this.options.timeout,
-            codec:   this.options.codec,
+            timeout:     this.options.timeout,
+            codec:       this.options.codec,
+            chunkSize:   streamChunkSize,
+            chunkCredit: streamChunkCredit,
             topicMake: (name, protocol, peerId) => {
                 return `${prefix}${name}/${protocol}/${peerId ?? "any"}`
             },

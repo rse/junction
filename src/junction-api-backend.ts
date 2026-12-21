@@ -48,6 +48,14 @@ type API = {
     "backend/fetch":    Source<(path: string)  => Promise<void>>
 }
 
+/*  the chunk size (in bytes) and the number of unacknowledged chunks of a
+    resource streamed to the frontend, much larger than the MQTT+ defaults
+    (16 KiB, 4 chunks), as a fetch crosses several brokers and the flow
+    control otherwise needs one round-trip per 64 KiB of a resource, where
+    neither the brokers nor the proxies limit the size of a message  */
+const streamChunkSize   = 8 * 1024 * 1024
+const streamChunkCredit = 2
+
 /*  service options  */
 type Options = {
     directory: string
@@ -195,8 +203,10 @@ export class JunctionBackend {
         const prefixReP = topicPrefix === "" ? "" : `${prefixRe}\\/`
         const topicRe   = new RegExp(`^${prefixReP}(.+)\\/([^/]+)\\/([^/]+)$`)
         const mqttp = new MQTTp<API>(mqtt, {
-            timeout: this.options.timeout,
-            codec:   this.options.codec,
+            timeout:     this.options.timeout,
+            codec:       this.options.codec,
+            chunkSize:   streamChunkSize,
+            chunkCredit: streamChunkCredit,
             topicMake: (name, protocol, peerId) => {
                 return `${prefix}${name}/${protocol}/${peerId ?? "any"}`
             },
