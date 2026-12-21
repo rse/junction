@@ -5,10 +5,24 @@ ChangeLog
 0.9.11 (2026-12-21)
 -------------------
 
+- IMPROVEMENT [code]: **BREAKING**: bind the stats/metrics listener of proxy instance N to port 6645+N (router keeps 6644)
+- IMPROVEMENT [code]: **BREAKING**: drop `Access-Control-Allow-Credentials` from the origin-reflecting proxy CORS headers
+- IMPROVEMENT [code]: write broker configs (with bridge password) as 0600 and ignore inherited props in env overrides
+- IMPROVEMENT [code]: verify TLS of Docker source downloads, slim image layers, cap Mosquitto payload logging
 - BUGFIX [code]: use `topic` instead of `pattern` for the response write rules of the broker ACLs
 - BUGFIX [code]: enable HAProxy `chroot auto` in orchestrator-generated configs when running as root
 - BUGFIX [code]: prefer extension-based MIME type over generic `application/xml` (e.g. SVG) in backend
+- BUGFIX [code]: fix Let's Encrypt orders for `@certd/acme-client` 1.48 (client logger, challenge contract)
+- BUGFIX [code]: activate renewed certificates by committing them over a separate HAProxy admin socket connection
+- BUGFIX [code]: honor backend `-e/--exclude` globs, which chokidar 6 no longer matches as plain strings
+- BUGFIX [code]: decode MQTT URL credentials, log backend MQTT+ warnings, fix listen URL default ports
+- BUGFIX [code]: compare `If-Modified-Since` in whole seconds, so the frontend actually answers 304
+- BUGFIX [code]: release MQTT clients, listeners, HTTP port, watcher, and pino workers on failed start/stop
+- BUGFIX [code]: let orchestrator survive child spawn errors and signal-killed children, and await renewals
+- BUGFIX [code]: make orchestrator `run.dir` optional, require `proxy.tls.fqdn`, guard empty gateway routes
+- BUGFIX [code]: pass log level to router template, validate CLI `-T/--timeout`, and shut down only once
 - UPDATE [infr, code]: upgrade NPM and Docker container dependencies, adjusting typed Hapi routes
+- CLEANUP [code]: remove config `any` casts and duplicate `mosquitto_passwd` calls in orchestrator
 
 0.9.10 (2026-07-27)
 -------------------
