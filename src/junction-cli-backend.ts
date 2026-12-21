@@ -78,7 +78,7 @@ export function configureCommand (program: Command): Command {
         .addOption(new Option("-s, --share <group>",
             "MQTT5 shared-subscription group for load-balancing fetch requests across a backend cluster"))
         .addOption(new Option("-t, --ttl <seconds>",
-            "Caching lifetime of resources in frontend and clients (e.g. 2 for development, default: frontend default of 3600)")
+            "Caching lifetime of resources in the HTTP clients (e.g. 2 for development, default: 3600)")
             .argParser((v: string) => {
                 const n = Number(v)
                 if (!Number.isInteger(n) || n <= 0)

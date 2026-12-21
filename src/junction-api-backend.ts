@@ -62,9 +62,10 @@ type Options = {
     codec:     "json" | "cbor"
     share?:    string
 
-    /*  the caching lifetime (in seconds) of a resource in the frontend and
-        its clients, e.g. a short one in development, so a changed resource
-        shows up on reload, where an absent one is the frontend default  */
+    /*  the caching lifetime (in seconds) of a resource in the HTTP clients
+        of the frontend, e.g. a short one in development, so a changed
+        resource shows up on reload, where an absent one is the frontend
+        default (the frontend itself keeps it until a refresh event)  */
     ttl?:      number
 }
 

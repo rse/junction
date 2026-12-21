@@ -116,8 +116,9 @@ HTTP client → [frontend] →(MQTT)→ broker →(MQTT)→ [backend] → filesy
   (`json`|`cbor`, default `json`). Frontend additionally takes
   `-l/--listen <url>`; backend takes `-d/--directory <path>`,
   repeatable `-e/--exclude <glob>`, and `-t/--ttl <seconds>` (caching
-  lifetime of resources, e.g. 2 for development, default: the frontend
-  default of 1h). Broker takes `-l/--listen <mqtt-url>`
+  lifetime of resources in the HTTP clients, e.g. 2 for development,
+  default: 1h, while the frontend cache always keeps them for 8h unless
+  refreshed). Broker takes `-l/--listen <mqtt-url>`
   and `-L/--log-level`. Orchestrator takes mandatory `-c/--config <file>`
   plus `-e/--env-file <file>`, `-d/--directory <dir>` (run dir),
   `-p/--prune`, `-n/--dry-run`, and `-L/--log-level`.

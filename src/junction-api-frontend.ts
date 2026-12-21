@@ -35,6 +35,14 @@ import { nanoid }                 from "nanoid"
 import { makeLogger }             from "./junction-api-logger.js"
 import type { JunctionLogger, LogLevel, LogSink } from "./junction-api-logger.js"
 
+/*  the lifetimes (in milliseconds) of an asset: in the clients, unless the
+    backend requests another one (e.g. a short one in development), and in
+    the cache itself, which the refresh and delete events of the backend keep
+    coherent, so its lifetime only bounds a staleness after a lost event,
+    and the cache does not re-fetch a large asset on a client revalidation  */
+const clientTtl = 60 * 60 * 1000
+const cacheTtl  = 8 * 60 * 60 * 1000
+
 /*  cache entry type  */
 interface Asset {
     path?:     string
@@ -123,7 +131,7 @@ export class JunctionFrontend {
             const path2    = meta?.["path"]     ?? undefined
             const type     = meta?.["type"]     ?? "application/octet-stream"
             const modified = meta?.["modified"] ?? undefined
-            const ttl      = meta?.["ttl"]      ?? 60 * 60 * 1000
+            const ttl      = meta?.["ttl"]      ?? clientTtl
             const headers  = meta?.["headers"]  ?? undefined
             return { path: path2, content, type, modified, ttl, headers }
         }
@@ -178,9 +186,9 @@ export class JunctionFrontend {
                             additionally alias it under the originally requested
                             path so repeat identical requests still hit the cache  */
                         const key = asset.path ?? path
-                        this.cache.set(key, asset, { ttl: asset.ttl })
+                        this.cache.set(key, asset, { ttl: cacheTtl })
                         if (key !== path)
-                            this.cache.set(path, asset, { ttl: asset.ttl })
+                            this.cache.set(path, asset, { ttl: cacheTtl })
                     }
 
                     /*  support HTTP "If-Modified-Since" header  */
@@ -352,7 +360,7 @@ export class JunctionFrontend {
                 fetching a large resource can exceed the timeout of the call  */
             loadResource(path).then((resource) => {
                 if (resource !== undefined)
-                    this.cache.set(resource.path ?? path, resource, { ttl: resource.ttl })
+                    this.cache.set(resource.path ?? path, resource, { ttl: cacheTtl })
             }).catch((err: unknown) => {
                 this.logger.warn(`cache: REFRESH: path: "${path}": re-fetch failed: ${err instanceof Error ? err.message : String(err)}`)
             })
