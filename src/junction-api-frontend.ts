@@ -72,12 +72,13 @@ export class JunctionFrontend {
         maxSize:         50 * 1024 * 1024,
         sizeCalculation: (entry) => Math.max(1, entry.content.byteLength)
     })
-    private hapi:     Hapi.Server | null = null
-    private mqtt:     MqttClient  | null = null
-    private mqttp:    MQTTp<API>  | null = null
-    private logger!:  JunctionLogger
-    private started:  boolean            = false
-    private ownsMqtt: boolean            = false
+    private hapi:      Hapi.Server    | null = null
+    private mqtt:      MqttClient     | null = null
+    private mqttp:     MQTTp<API>     | null = null
+    private unobserve: (() => void)   | null = null
+    private logger!:   JunctionLogger
+    private started:   boolean               = false
+    private ownsMqtt:  boolean               = false
 
     /*  API construction  */
     constructor (
@@ -104,14 +105,17 @@ export class JunctionFrontend {
         this.logger.info(`starting HTTP/REST service: "${this.options.httpUrl}"`)
         const url = new URL(this.options.httpUrl)
         const host = url.hostname
-        const port = parseInt(url.port ?? "80", 10)
+        const port = parseInt(url.port !== "" ? url.port : "80", 10)
         this.hapi  = Hapi.server({ port, host, routes: { cors: true } })
 
         /*  load resource via MQTT from backend  */
         const loadResource = async (path: string): Promise<Asset | undefined> => {
             if (this.mqttp === null)
                 return undefined
-            const response = await this.mqttp.fetch("backend/fetch", path).catch(() => undefined)
+            const response = await this.mqttp.fetch("backend/fetch", path).catch((err: Error) => {
+                this.logger.debug(`backend fetch: path: "${path}", error: ${err.message}`)
+                return undefined
+            })
             if (response === undefined)
                 return undefined
             const [ data, meta ] = await Promise.all([ response.buffer, response.meta ])
@@ -185,7 +189,7 @@ export class JunctionFrontend {
                         : request.headers["if-modified-since"]
                     if (ifModifiedSince && asset.modified) {
                         const ifModifiedSinceMs = DateTime.fromHTTP(ifModifiedSince).toMillis()
-                        if (ifModifiedSinceMs >= asset.modified) {
+                        if (ifModifiedSinceMs >= Math.floor(asset.modified / 1000) * 1000) {
                             this.logger.info(`HTTP/REST request: path: "${path}", ` +
                                 `cache: ${cache}, response: 304 (not modified)`)
                             return h.response().code(304)
@@ -207,9 +211,6 @@ export class JunctionFrontend {
             }
         })
 
-        /*  start HTTP/REST service  */
-        await this.hapi.start()
-
         /*  establish MQTT service  */
         let mqtt: MqttClient
         let topicPrefix: string
@@ -219,8 +220,8 @@ export class JunctionFrontend {
             tmp.password = ""
             this.logger.info(`starting MQTT service: "${tmp.toString()}"`)
             const url = new URL(mqttUrl)
-            const username = url.username; url.username = ""
-            const password = url.password; url.password = ""
+            const username = decodeURIComponent(url.username); url.username = ""
+            const password = decodeURIComponent(url.password); url.password = ""
             const pathname = url.pathname; url.pathname = ""
             topicPrefix = (url.searchParams.get("topic") ?? this.options.topic ?? "").replace(/^\//, "").replace(/\/$/, "")
             url.search = ""
@@ -257,6 +258,7 @@ export class JunctionFrontend {
                 const onError = (err: Error) => {
                     clearTimeout(timer)
                     mqtt.off("connect", onConnect)
+                    mqtt.end(true)
                     reject(err)
                 }
                 mqtt.on("error",   onError)
@@ -274,24 +276,26 @@ export class JunctionFrontend {
         }
 
         /*  observe MQTT broker connection situation  */
-        mqtt.on("reconnect", () => {
-            this.logger.info("reconnecting to MQTT broker")
-        })
-        mqtt.on("connect", () => {
-            this.logger.info("reconnected to MQTT broker")
-        })
-        mqtt.on("offline", () => {
-            this.logger.warn("disconnected from MQTT broker (now offline)")
-        })
-        mqtt.on("close", () => {
-            this.logger.warn("connection to MQTT broker closed")
-        })
-        mqtt.on("disconnect", () => {
-            this.logger.warn("disconnected from MQTT broker (by broker request)")
-        })
-        mqtt.on("error", (err: Error) => {
-            this.logger.error(`MQTT broker connection error: ${err.message}`)
-        })
+        const logReconnect  = () => { this.logger.info("reconnecting to MQTT broker") }
+        const logConnect    = () => { this.logger.info("reconnected to MQTT broker") }
+        const logOffline    = () => { this.logger.warn("disconnected from MQTT broker (now offline)") }
+        const logClose      = () => { this.logger.warn("connection to MQTT broker closed") }
+        const logDisconnect = () => { this.logger.warn("disconnected from MQTT broker (by broker request)") }
+        const logError      = (err: Error) => { this.logger.error(`MQTT broker connection error: ${err.message}`) }
+        mqtt.on("reconnect",  logReconnect)
+        mqtt.on("connect",    logConnect)
+        mqtt.on("offline",    logOffline)
+        mqtt.on("close",      logClose)
+        mqtt.on("disconnect", logDisconnect)
+        mqtt.on("error",      logError)
+        this.unobserve = () => {
+            mqtt.off("reconnect",  logReconnect)
+            mqtt.off("connect",    logConnect)
+            mqtt.off("offline",    logOffline)
+            mqtt.off("close",      logClose)
+            mqtt.off("disconnect", logDisconnect)
+            mqtt.off("error",      logError)
+        }
 
         /*  enabling MQTT+ facility  */
         this.logger.info("enabling MQTT+ facility")
@@ -351,6 +355,9 @@ export class JunctionFrontend {
             return evictPath(path)
         })
 
+        /*  start HTTP/REST service (last, once the backend is reachable)  */
+        await this.hapi.start()
+
         /*  update state  */
         this.started = true
     }
@@ -377,6 +384,8 @@ export class JunctionFrontend {
 
         /*  stop MQTT service (but only if we own the client)  */
         if (this.mqtt !== null) {
+            this.unobserve?.()
+            this.unobserve = null
             if (this.ownsMqtt) {
                 this.logger.info("stopping MQTT service")
                 this.mqtt.end()

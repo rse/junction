@@ -12,13 +12,13 @@ ARG         IMAGE_ALIAS=latest
 #   derive image from a certain base image
 FROM        node:26.15-trixie
 
-#   prepare Debian
+#   prepare and extend Debian
 RUN         apt-get update && \
-            apt-get upgrade -y
-
-#   extend Debian
-RUN         apt-get install -y --no-install-recommends bash curl gosu nftables && \
-            apt-get install -y --no-install-recommends libc6 libssl3 libc-ares2 libsqlite3-0 liblua5.4
+            apt-get upgrade -y && \
+            apt-get install -y --no-install-recommends bash curl gosu nftables && \
+            apt-get install -y --no-install-recommends libc6 libssl3 libc-ares2 libsqlite3-0 liblua5.4 && \
+            apt-get clean && \
+            rm -rf /var/lib/apt/lists/*
 
 #   establish application area and user/group
 RUN         groupadd -g 2000 app
@@ -38,31 +38,27 @@ COPY        --from=ghcr.io/rse/junction-mosquitto:latest /app/libexec/*      /ap
 RUN         chmod 755 /app/bin/mosquitto*
 
 #   strip down binaries
-RUN         apt-get install -y --no-install-recommends binutils
-RUN         strip /app/bin/*
-RUN         apt-get purge -y binutils && \
-            apt-get autoremove -y
+RUN         apt-get update && \
+            apt-get install -y --no-install-recommends binutils && \
+            strip /app/bin/* && \
+            apt-get purge -y binutils && \
+            apt-get autoremove -y && \
+            apt-get clean && \
+            rm -rf /var/lib/apt/lists/*
 
 #   install Junction
 RUN         mkdir -p /app/lib/junction
 RUN         mkdir -p /app/var/junction
 WORKDIR     /app/lib/junction
-COPY        junction.tar .
+ADD         junction.tar .
 COPY        junction.rc.bash /app/bin/junction
 RUN         chmod 755 /app/bin/junction
-RUN         tar xf junction.tar
-RUN         npm install --legacy-peer-deps
-RUN         npm start build
+RUN         npm install --legacy-peer-deps && \
+            npm start build && \
+            chown -R app:app /app
 
 #   extend environment
 ENV         PATH=/app/bin:$PATH
-
-#   cleanup Debian
-RUN         apt-get clean && \
-            rm -rf /var/lib/apt/lists/*
-
-#   fixate ownerships
-RUN         chown -R app:app /app
 
 #   provide volume
 VOLUME      [ "/app/var" ]

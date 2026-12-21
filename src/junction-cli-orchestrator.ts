@@ -77,7 +77,11 @@ export function configureCommand (program: Command): Command {
             }
 
             /*  handle graceful shutdown  */
+            let stopping = false
             const shutdown = async () => {
+                if (stopping)
+                    return
+                stopping = true
                 await service.stop()
                 process.exit(0)
             }

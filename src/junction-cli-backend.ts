@@ -23,10 +23,10 @@
 */
 
 /*  external dependencies  */
-import { Command, Option } from "commander"
+import { Command, Option, InvalidArgumentError } from "commander"
 
 /*  internal dependencies  */
-import { JunctionBackend } from "./junction-api-backend.js"
+import { JunctionBackend }                       from "./junction-api-backend.js"
 
 /*  option value types  */
 type LogLevel = "error" | "warn" | "info" | "debug"
@@ -63,7 +63,12 @@ export function configureCommand (program: Command): Command {
             .default("info"))
         .addOption(new Option("-T, --timeout <ms>",
             "MQTT+ request timeout in milliseconds")
-            .argParser((v: string) => parseInt(v, 10))
+            .argParser((v: string) => {
+                const n = Number(v)
+                if (!Number.isInteger(n) || n <= 0)
+                    throw new InvalidArgumentError("expected a positive integer")
+                return n
+            })
             .default(4000))
         .addOption(new Option("-C, --codec <codec>",
             "MQTT+ payload codec")
@@ -86,7 +91,11 @@ export function configureCommand (program: Command): Command {
             await service.start()
 
             /*  handle graceful shutdown  */
+            let stopping = false
             const shutdown = async () => {
+                if (stopping)
+                    return
+                stopping = true
                 await service.stop()
                 process.exit(0)
             }

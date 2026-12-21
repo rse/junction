@@ -79,7 +79,7 @@ const Forward = v.pipe(v.string(),
 
 const ConfigObject = v.strictObject({
     run: v.strictObject({
-        dir: v.string(),
+        dir: v.optional(v.string()),
         uid: v.union([ v.literal("inherit"), Id, v.string() ]),
         gid: v.union([ v.literal("inherit"), Id, v.string() ])
     }),
@@ -97,7 +97,7 @@ const ConfigObject = v.strictObject({
             addr:    v.string(),
             port:    v.optional(Port),
             staging: v.optional(v.boolean()),
-            fqdn:    v.array(v.string())
+            fqdn:    v.pipe(v.array(v.string()), v.minLength(1))
         }), v.check((tls) => tls.type !== "lets-encrypt" || tls.port !== undefined,
             "tls.port is required when tls.type is \"lets-encrypt\""
         )),
@@ -153,6 +153,7 @@ export class JunctionOrchestrator {
     private env:         nunjucks.Environment  | null = null
     private acme:        JunctionAcme          | null = null
     private renewTimer:  NodeJS.Timeout        | null = null
+    private renewing:    Promise<void>         | null = null
     private logger!:     JunctionLogger
     private started:     boolean                      = false
 
@@ -216,8 +217,8 @@ export class JunctionOrchestrator {
             this.runDirOwned = false
             this.logger.info(`run dir: "${dir}" (user-supplied, preserved)`)
         }
-        else if (config.run?.dir !== undefined) {
-            const dir = path.resolve(config.run.dir as string)
+        else if (config.run.dir !== undefined) {
+            const dir = path.resolve(config.run.dir)
             await fs.mkdir(dir, { recursive: true })
             this.runDir      = dir
             this.runDirOwned = false
@@ -262,30 +263,42 @@ export class JunctionOrchestrator {
             this.acme = acme
         }
 
-        /*  PASS 1: generate config files  */
-        this.logger.info("pass 1: generating config files")
-        await this.generate()
+        try {
+            /*  PASS 1: generate config files  */
+            this.logger.info("pass 1: generating config files")
+            await this.generate()
 
-        /*  fixate ownership of all generated files (only effective as root)  */
-        await this.applyOwnership()
+            /*  fixate ownership of all generated files (only effective as root)  */
+            await this.applyOwnership()
 
-        /*  PASS 2: spawn processes (skipped on dry-run)  */
-        if (!this.options.dryRun) {
-            this.logger.info("pass 2: spawning child processes")
-            await this.spawnAll()
+            /*  PASS 2: spawn processes (skipped on dry-run)  */
+            if (!this.options.dryRun) {
+                this.logger.info("pass 2: spawning child processes")
+                await this.spawnAll()
+            }
+            else
+                this.logger.info("pass 2: spawning child processes skipped (dry-run)")
         }
-        else
-            this.logger.info("pass 2: spawning child processes skipped (dry-run)")
+        catch (err) {
+            /*  tear down the partially established resources  */
+            this.started = true
+            await this.stop()
+            throw err
+        }
 
         /*  establish the certificate renewal timer (for Let's Encrypt TLS): a renewed
             certificate is hot-loaded into the running HAProxy instances  */
         if (this.acme !== null)
             this.renewTimer = setInterval(() => {
-                (async () => {
+                if (this.renewing !== null)
+                    return
+                this.renewing = (async () => {
                     if (await this.ensureCertificate())
                         await this.reloadCertificate()
                 })().catch((err: any) => {
                     this.logger.error(`acme: certificate renewal failed: ${err.message}`)
+                }).finally(() => {
+                    this.renewing = null
                 })
             }, renewInterval)
 
@@ -310,7 +323,7 @@ export class JunctionOrchestrator {
             let ok = true
             for (let i = 0; i < segs.length - 1; i++) {
                 const key = /^[0-9]+$/.test(segs[i]) ? Number(segs[i]) : segs[i]
-                if (node === null || typeof node !== "object" || !(key in node)) {
+                if (node === null || typeof node !== "object" || !Object.prototype.hasOwnProperty.call(node, key)) {
                     ok = false
                     break
                 }
@@ -325,7 +338,7 @@ export class JunctionOrchestrator {
             /*  overwrite the leaf only if it pre-exists and is a scalar  */
             const last = /^[0-9]+$/.test(segs[segs.length - 1])
                 ? Number(segs[segs.length - 1]) : segs[segs.length - 1]
-            if (!(last in node) || node[last] === null || typeof node[last] === "object") {
+            if (!Object.prototype.hasOwnProperty.call(node, last) || node[last] === null || typeof node[last] === "object") {
                 this.logger.warn(`config: env override: ${name}: no such config path "${path}" (skipped)`)
                 continue
             }
@@ -381,7 +394,7 @@ export class JunctionOrchestrator {
             throw new Error("invalid router type")
         const src = await fs.readFile(srcFile, "utf8")
         this.logger.info(`pass 1: read:  "${srcFile}"`)
-        const dst = env.renderString(src, { ...config, isRoot })
+        const dst = env.renderString(src, { ...config, logLevel: this.options.logLevel, isRoot })
         await fs.writeFile(dstFile, dst, { encoding: "utf8", mode: 0o644 })
         await fs.chmod(dstFile, 0o644)
         this.logger.info(`pass 1: wrote: "${dstFile}"`)
@@ -455,9 +468,9 @@ export class JunctionOrchestrator {
             await this.ensureCertificate()
 
         /*  generate PROXY configuration  */
-        const proxyCount = config.proxy?.instances ?? 0
+        const proxyCount = config.proxy.instances
         for (let i = 0; i < proxyCount; i++) {
-            const port = (config.proxy.frontend.port as number) + i
+            const port = config.proxy.frontend.port + i
             const srcFile = path.join(srcDir, "proxy.conf.njk")
             const dstFile = path.join(runDir, `proxy-${String(i).padStart(2, "0")}.conf`)
             this.logger.info(`pass 1: read:  "${srcFile}"`)
@@ -474,8 +487,7 @@ export class JunctionOrchestrator {
         }
 
         /*  Mosquitto brokers (per broker, per role, per instance)  */
-        const brokers = (config.broker ?? {}) as Record<string, any>
-        for (const [ name, bcfg ] of Object.entries(brokers)) {
+        for (const [ name, bcfg ] of Object.entries(config.broker)) {
             const roles = [
                 { role: "frontend" as const, count: bcfg.instances.frontend,
                     addr: bcfg.frontend.addr, basePort: bcfg.frontend.port },
@@ -493,8 +505,8 @@ export class JunctionOrchestrator {
                         logLevel: this.options.logLevel,
                         instance: { name, role: r.role, index: i, addr: r.addr, port }
                     })
-                    await fs.writeFile(dstFile, rendered, { encoding: "utf8", mode: 0o644 })
-                    await fs.chmod(dstFile, 0o644)
+                    await fs.writeFile(dstFile, rendered, { encoding: "utf8", mode: 0o600 })
+                    await fs.chmod(dstFile, 0o600)
                     this.logger.info(`pass 1: wrote: "${dstFile}"`)
                 }
 
@@ -512,18 +524,12 @@ export class JunctionOrchestrator {
                 dstFile = path.join(runDir, `broker-${name}-${r.role}-pwd.txt`)
                 let pwd = ""
                 if (r.role === "backend") {
-                    const { stdout: out1 } = await execa("mosquitto_passwd", [
-                        "-b", "-c", "-",
-                        config.broker[name].bridge.user,
-                        config.broker[name].bridge.pass
-                    ], { stripFinalNewline: false })
-                    pwd += out1
-                    const { stdout: out2 } = await execa("mosquitto_passwd", [
-                        "-b", "-c", "-",
-                        config.broker[name].backend.user,
-                        config.broker[name].backend.pass
-                    ], { stripFinalNewline: false })
-                    pwd += out2
+                    for (const cred of [ bcfg.bridge, bcfg.backend ]) {
+                        const { stdout } = await execa("mosquitto_passwd", [
+                            "-b", "-c", "-", cred.user, cred.pass
+                        ], { stripFinalNewline: false })
+                        pwd += stdout
+                    }
                 }
                 await fs.writeFile(dstFile, pwd, { encoding: "utf8", mode: 0o600 })
                 await fs.chmod(dstFile, 0o600)
@@ -597,27 +603,33 @@ export class JunctionOrchestrator {
         const config = this.config!
         const runDir = this.runDir!
         const pem = await fs.readFile(path.join(runDir, "proxy-sv.pem"), "utf8")
-        const payload =
-            `set ssl cert ./proxy-sv.pem <<\n${pem}\n\n` +
+
+        /*  a non-interactive admin socket connection executes just a single
+            command, so the transaction is set and committed in two connections  */
+        const payloads = [
+            `set ssl cert ./proxy-sv.pem <<\n${pem}\n\n`,
             "commit ssl cert ./proxy-sv.pem\n"
+        ]
         for (let i = 0; i < config.proxy.instances; i++) {
             const file = path.join(runDir, `proxy-${String(i).padStart(2, "0")}.sock`)
             const tag  = `proxy[${i}]`
-            await new Promise<void>((resolve) => {
-                let output = ""
-                const conn = net.createConnection(file)
-                conn.on("connect", () => { conn.end(payload) })
-                conn.on("data", (data) => { output += data.toString() })
-                conn.on("error", (err: any) => {
-                    this.logger.warn(`acme: reload: ${tag}: "${file}": ${err.message}`)
+            for (const payload of payloads) {
+                await new Promise<void>((resolve) => {
+                    let output = ""
+                    const conn = net.createConnection(file)
+                    conn.on("connect", () => { conn.end(payload) })
+                    conn.on("data", (data) => { output += data.toString() })
+                    conn.on("error", (err: any) => {
+                        this.logger.warn(`acme: reload: ${tag}: "${file}": ${err.message}`)
+                    })
+                    conn.on("close", () => {
+                        for (const line of output.split(/\r?\n/))
+                            if (line !== "")
+                                this.logger.info(`acme: reload: ${tag}: ${line}`)
+                        resolve()
+                    })
                 })
-                conn.on("close", () => {
-                    for (const line of output.split(/\r?\n/))
-                        if (line !== "")
-                            this.logger.info(`acme: reload: ${tag}: ${line}`)
-                    resolve()
-                })
-            })
+            }
         }
     }
 
@@ -687,8 +699,7 @@ export class JunctionOrchestrator {
             new Promise((resolve) => setTimeout(resolve, ms))
 
         /*  Mosquitto brokers  */
-        const brokers = (config.broker ?? {}) as Record<string, any>
-        for (const [ name, bcfg ] of Object.entries(brokers)) {
+        for (const [ name, bcfg ] of Object.entries(config.broker)) {
             const roles = [
                 { role: "backend"  as const, count: bcfg.instances.backend  },
                 { role: "frontend" as const, count: bcfg.instances.frontend }
@@ -708,7 +719,7 @@ export class JunctionOrchestrator {
         await sleep(1000)
 
         /*  HAProxy instances  */
-        const proxyCount = config.proxy?.instances ?? 0
+        const proxyCount = config.proxy.instances
         for (let i = 0; i < proxyCount; i++) {
             const file = path.join(runDir, `proxy-${String(i).padStart(2, "0")}.conf`)
             const tag  = `proxy[${i}]`
@@ -764,9 +775,8 @@ export class JunctionOrchestrator {
         await sleep(1000)
 
         /*  Junction frontend instances  */
-        const selfCli  = fileURLToPath(new URL("./junction-cli.js", import.meta.url))
-        const gateways = (config.gateway ?? {}) as Record<string, any>
-        for (const [ name, gcfg ] of Object.entries(gateways)) {
+        const selfCli = fileURLToPath(new URL("./junction-cli.js", import.meta.url))
+        for (const [ name, gcfg ] of Object.entries(config.gateway)) {
             for (let i = 0; i < gcfg.instances; i++) {
                 const httpPort = gcfg.port + i
                 const mqttPort = config.proxy.frontend.port + (i % config.proxy.instances)
@@ -801,6 +811,9 @@ export class JunctionOrchestrator {
         child.on("exit", (code, signal) => {
             this.logger.warn(`${tag}: exited code=${code} signal=${signal}`)
         })
+        child.on("error", (err) => {
+            this.logger.error(`${tag}: failed: ${err.message}`)
+        })
     }
 
     /*  stop service  */
@@ -815,14 +828,20 @@ export class JunctionOrchestrator {
             this.renewTimer = null
         }
 
+        /*  await a still in-flight certificate renewal  */
+        if (this.renewing !== null)
+            await this.renewing
+
         /*  terminate children  */
         if (this.children !== null) {
             this.logger.info("stopping child processes")
+            const running = (c: Child) =>
+                c.process.pid !== undefined && c.process.exitCode === null && c.process.signalCode === null
             for (const c of this.children)
-                if (c.process.exitCode === null)
+                if (running(c))
                     c.process.kill("SIGTERM")
             await Promise.all(this.children.map((c) => new Promise<void>((resolve) => {
-                if (c.process.exitCode !== null)
+                if (!running(c))
                     resolve()
                 else
                     c.process.on("exit", () => resolve())

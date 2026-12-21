@@ -37,7 +37,7 @@ traces
 {%- endif %}
 
 listen stats
-    bind            127.0.0.1:6644
+    bind            127.0.0.1:{{ 6645 + (instance.index | int) }}
     mode            http
     maxconn         10
     no log
@@ -58,7 +58,6 @@ frontend fe
     capture         request header origin len 128
     http-response   set-header Access-Control-Allow-Origin      %[capture.req.hdr(0)]             if { capture.req.hdr(0) -m found }
     http-response   set-header Access-Control-Allow-Methods     GET,\ HEAD,\ OPTIONS,\ POST,\ PUT if { capture.req.hdr(0) -m found }
-    http-response   set-header Access-Control-Allow-Credentials true                              if { capture.req.hdr(0) -m found }
 
     redirect        scheme https code 301 if !{ ssl_fc }
 
@@ -91,8 +90,10 @@ frontend fe
 {%- set default = entry.forward.split(":")[1] %}
 {%- endif %}
 {%- endfor %}
+{%- if default != "" %}
 
     default_backend clientside_gateway_{{ default }}_api_http
+{%- endif %}
 
 {%- for type, spec in broker %}
 
@@ -127,7 +128,9 @@ backend clientside_broker_{{ type }}_api_mqtt
 backend clientside_gateway_{{ type }}_api_http
     mode            http
     balance         roundrobin
+    {%- if match != "" %}
     http-request    replace-path {{ match | safe }} {{ subst | safe }}
+    {%- endif %}
     {%- for i in range(0, spec.instances) %}
     server          gateway-{{ type }}-{{ ((i | int) + 1) | pad(2, '0') }} {{ spec.addr }}:{{ (spec.port | int) + (i | int) }} maxconn 10000 check inter 2000 rise 2 fall 5
     {%- endfor %}

@@ -35,6 +35,9 @@ type Options = {
     logSink?: LogSink
 }
 
+/*  default ports of the supported listen protocols  */
+const defaultPorts = { mqtt: 1883, mqtts: 8883, ws: 80, wss: 443 }
+
 /*  service  */
 export class JunctionBroker {
     private mosquitto: Mosquitto | null = null
@@ -63,7 +66,7 @@ export class JunctionBroker {
         if (protocol !== "mqtt" && protocol !== "mqtts" && protocol !== "ws" && protocol !== "wss")
             throw new Error(`unsupported listen protocol: "${protocol}"`)
         const address  = url.hostname
-        const port     = parseInt(url.port !== "" ? url.port : "1883", 10)
+        const port     = url.port !== "" ? parseInt(url.port, 10) : defaultPorts[protocol]
         const username = url.username !== "" ? decodeURIComponent(url.username) : ""
         const password = url.password !== "" ? decodeURIComponent(url.password) : ""
 

@@ -23,7 +23,7 @@ WORKDIR     /tmp/build
 
 #   build cJSON
 ENV         VERSION_CJSON=1.7.19
-RUN         curl -sSkL https://github.com/DaveGamble/cJSON/archive/refs/tags/v${VERSION_CJSON}.tar.gz | \
+RUN         curl -fsSL https://github.com/DaveGamble/cJSON/archive/refs/tags/v${VERSION_CJSON}.tar.gz | \
                 tar zxf -
 RUN         cd cJSON-${VERSION_CJSON} && \
             cmake \
@@ -39,7 +39,7 @@ RUN         cd cJSON-${VERSION_CJSON} && \
 
 #   build libwebsockets
 ENV         VERSION_LIBWEBSOCKETS=5.1.0
-RUN         curl -sSkL https://github.com/warmcat/libwebsockets/archive/v${VERSION_LIBWEBSOCKETS}.tar.gz | \
+RUN         curl -fsSL https://github.com/warmcat/libwebsockets/archive/v${VERSION_LIBWEBSOCKETS}.tar.gz | \
                 tar zxf -
 RUN         cd libwebsockets-${VERSION_LIBWEBSOCKETS} && \
             cmake \
@@ -68,7 +68,7 @@ RUN         cd libwebsockets-${VERSION_LIBWEBSOCKETS} && \
 
 #   build Mosquitto
 ENV         VERSION_MOSQUITTO=2.1.4
-RUN         curl -sSkL https://mosquitto.org/files/source/mosquitto-${VERSION_MOSQUITTO}.tar.gz | \
+RUN         curl -fsSL https://mosquitto.org/files/source/mosquitto-${VERSION_MOSQUITTO}.tar.gz | \
                 tar zxf -
 COPY        junction-mosquitto.patch .
 RUN         cd mosquitto-${VERSION_MOSQUITTO} && \

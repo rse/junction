@@ -25,8 +25,8 @@ WORKDIR     /tmp/build
 ENV         VERSION_HAPROXY_MAJOR=3.4
 ENV         VERSION_HAPROXY_MINOR=10
 ENV         VERSION_HAPROXY=${VERSION_HAPROXY_MAJOR}.${VERSION_HAPROXY_MINOR}
-RUN         curl -s -k -L \
-                http://www.haproxy.org/download/${VERSION_HAPROXY_MAJOR}/src/haproxy-${VERSION_HAPROXY}.tar.gz | \
+RUN         curl -fsSL \
+                https://www.haproxy.org/download/${VERSION_HAPROXY_MAJOR}/src/haproxy-${VERSION_HAPROXY}.tar.gz | \
                 tar zxf -
 RUN         (   cd haproxy-${VERSION_HAPROXY} && \
                 make -j "$(nproc)" \

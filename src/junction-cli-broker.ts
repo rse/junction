@@ -53,8 +53,15 @@ export function configureCommand (program: Command): Command {
             await service.start()
 
             /*  handle graceful shutdown  */
+            let stopping = false
             const shutdown = async () => {
-                await service.stop()
+                if (stopping)
+                    return
+                stopping = true
+                await service.stop().catch((err: Error) => {
+                    console.error(`** ERROR: ${err.message}`)
+                    process.exit(1)
+                })
                 process.exit(0)
             }
             process.on("SIGINT",  shutdown)

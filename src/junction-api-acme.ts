@@ -51,6 +51,9 @@ export type CertificateInfo = {
     notAfter: Date
 }
 
+/*  an ACME challenge of an authorization (not exported by "@certd/acme-client" itself)  */
+type AcmeChallenge = acme.Authorization["challenges"][number]
+
 /*  maximum number of certificate order attempts and the delay in between  */
 const orderAttempts = 10
 const orderDelay    = 60 * 1000
@@ -132,7 +135,11 @@ export class JunctionAcme {
             ? acme.directory.letsencrypt.staging
             : acme.directory.letsencrypt.production
         this.options.logger.info(`acme: using directory: "${directoryUrl}"`)
-        const client = new acme.Client({ directoryUrl, accountKey: accountKeyPem })
+        const client = new acme.Client({
+            directoryUrl,
+            accountKey: accountKeyPem,
+            logger:     { info: (...args: unknown[]) => this.options.logger.debug(`acme: ${args.join(" ")}`) }
+        })
 
         /*  establish the certificate key and its Certificate Signing Request  */
         const [ key, csr ] = await acme.crypto.createCsr({
@@ -151,13 +158,21 @@ export class JunctionAcme {
                     csr,
                     email:                this.options.email,
                     termsOfServiceAgreed: true,
-                    challengePriority:    [ "http-01" ],
-                    challengeCreateFn: async (authz: any, challenge: any, keyAuthorization: string) => {
+                    challengeCreateFn: async (authz: acme.Authorization,
+                        getKeyAuthorization: (challenge: AcmeChallenge) => Promise<string>) => {
+                        const challenge = authz.challenges.find((c): c is Extract<AcmeChallenge, { type: "http-01" }> =>
+                            c.type === "http-01")
+                        if (challenge === undefined)
+                            throw new Error(`no HTTP-01 challenge offered for "${authz.identifier.value}"`)
+                        const keyAuthorization = await getKeyAuthorization(challenge)
                         this.challenges.set(challenge.token, keyAuthorization)
                         this.options.logger.info("acme: challenge: created: " +
                             `fqdn: "${authz.identifier.value}", token: "${challenge.token}"`)
+                        return { challenge, keyAuthorization }
                     },
-                    challengeRemoveFn: async (authz: any, challenge: any) => {
+                    challengeRemoveFn: async (authz: acme.Authorization, challenge: AcmeChallenge) => {
+                        if (challenge.type !== "http-01")
+                            return
                         this.challenges.delete(challenge.token)
                         this.options.logger.info("acme: challenge: removed: " +
                             `fqdn: "${authz.identifier.value}", token: "${challenge.token}"`)

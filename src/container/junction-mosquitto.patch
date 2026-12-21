@@ -29,10 +29,10 @@ Index: config.mk
 Index: lib/send_publish.c
 --- lib/send_publish.c.orig	2026-02-09 10:29:46
 +++ lib/send_publish.c	2026-05-14 00:38:10
-@@ -41,6 +41,39 @@
+@@ -41,6 +41,42 @@
  #include "utlist.h"
- 
- 
+
+
 +static char *publish__format_payload(const void *payload, uint32_t payloadlen)
 +{
 +	const unsigned char *p = (const unsigned char *)payload;
@@ -41,6 +41,9 @@ Index: lib/send_publish.c
 +	char *out;
 +	char *w;
 +
++	if(payloadlen > 256){
++		payloadlen = 256;
++	}
 +	for(i = 0; i < payloadlen; i++){
 +		if(p[i] >= 0x20 && p[i] <= 0x7E){
 +			outlen += 1;
@@ -69,7 +72,7 @@ Index: lib/send_publish.c
  int send__publish(struct mosquitto *mosq, uint16_t mid, const char *topic, uint32_t payloadlen, const void *payload, uint8_t qos, bool retain, bool dup, uint32_t subscription_identifier, const mosquitto_property *store_props, uint32_t expiry_interval)
  {
  #ifdef WITH_BROKER
-@@ -173,7 +206,11 @@
+@@ -173,7 +209,11 @@
  						mosquitto_FREE(mapped_topic);
  						mapped_topic = topic_temp;
  					}
@@ -82,7 +85,7 @@ Index: lib/send_publish.c
  					metrics__int_inc(mosq_counter_pub_bytes_sent, payloadlen);
  					rc =  send__real_publish(mosq, mid, mapped_topic, payloadlen, payload, qos, retain, dup, subscription_identifier, store_props, expiry_interval);
  					mosquitto_FREE(mapped_topic);
-@@ -183,10 +220,18 @@
+@@ -183,10 +223,18 @@
  		}
  	}
  #endif

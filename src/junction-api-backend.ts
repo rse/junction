@@ -65,12 +65,13 @@ type Options = {
 
 /*  service  */
 export class JunctionBackend {
-    private mqtt:     MqttClient | null = null
-    private mqttp:    MQTTp<API> | null = null
-    private watcher:  FSWatcher  | null = null
-    private logger!:  JunctionLogger
-    private started:  boolean           = false
-    private ownsMqtt: boolean           = false
+    private mqtt:      MqttClient     | null = null
+    private mqttp:     MQTTp<API>     | null = null
+    private watcher:   FSWatcher      | null = null
+    private unobserve: (() => void)   | null = null
+    private logger!:   JunctionLogger
+    private started:   boolean               = false
+    private ownsMqtt:  boolean               = false
 
     /*  API construction  */
     constructor (
@@ -102,8 +103,8 @@ export class JunctionBackend {
             tmp.password = ""
             this.logger.info(`starting MQTT service: "${tmp.toString()}"`)
             const url = new URL(mqttUrl)
-            const username = url.username; url.username = ""
-            const password = url.password; url.password = ""
+            const username = decodeURIComponent(url.username); url.username = ""
+            const password = decodeURIComponent(url.password); url.password = ""
             const pathname = url.pathname; url.pathname = ""
             topicPrefix = (url.searchParams.get("topic") ?? this.options.topic ?? "").replace(/^\//, "").replace(/\/$/, "")
             url.search = ""
@@ -142,6 +143,7 @@ export class JunctionBackend {
                 const onError = (err: Error) => {
                     clearTimeout(timer)
                     mqtt.off("connect", onConnect)
+                    mqtt.end(true)
                     reject(err)
                 }
                 mqtt.on("error",   onError)
@@ -159,24 +161,26 @@ export class JunctionBackend {
         }
 
         /*  observe MQTT broker connection situation  */
-        mqtt.on("reconnect", () => {
-            this.logger.info("reconnecting to MQTT broker")
-        })
-        mqtt.on("connect", () => {
-            this.logger.info("reconnected to MQTT broker")
-        })
-        mqtt.on("offline", () => {
-            this.logger.warn("disconnected from MQTT broker (now offline)")
-        })
-        mqtt.on("close", () => {
-            this.logger.warn("connection to MQTT broker closed")
-        })
-        mqtt.on("disconnect", () => {
-            this.logger.warn("disconnected from MQTT broker (by broker request)")
-        })
-        mqtt.on("error", (err: Error) => {
-            this.logger.error(`MQTT broker connection error: ${err.message}`)
-        })
+        const logReconnect  = () => { this.logger.info("reconnecting to MQTT broker") }
+        const logConnect    = () => { this.logger.info("reconnected to MQTT broker") }
+        const logOffline    = () => { this.logger.warn("disconnected from MQTT broker (now offline)") }
+        const logClose      = () => { this.logger.warn("connection to MQTT broker closed") }
+        const logDisconnect = () => { this.logger.warn("disconnected from MQTT broker (by broker request)") }
+        const logError      = (err: Error) => { this.logger.error(`MQTT broker connection error: ${err.message}`) }
+        mqtt.on("reconnect",  logReconnect)
+        mqtt.on("connect",    logConnect)
+        mqtt.on("offline",    logOffline)
+        mqtt.on("close",      logClose)
+        mqtt.on("disconnect", logDisconnect)
+        mqtt.on("error",      logError)
+        this.unobserve = () => {
+            mqtt.off("reconnect",  logReconnect)
+            mqtt.off("connect",    logConnect)
+            mqtt.off("offline",    logOffline)
+            mqtt.off("close",      logClose)
+            mqtt.off("disconnect", logDisconnect)
+            mqtt.off("error",      logError)
+        }
 
         /*  enabling MQTT+ facility  */
         this.logger.info("enabling MQTT+ service")
@@ -201,7 +205,7 @@ export class JunctionBackend {
         })
         this.mqttp = mqttp
         mqttp.on("log", async (log) => {
-            const pinoLevel = log.level as LogLevel
+            const pinoLevel = (log.level === "warning" ? "warn" : log.level) as LogLevel
             if (this.logger.isLevelEnabled(pinoLevel)) {
                 await log.resolve()
                 this.logger[pinoLevel](`MQTT+: ${log.msg}`)
@@ -234,7 +238,7 @@ export class JunctionBackend {
                             return true
                         return false
                     },
-                    ...excludePatterns
+                    (file: string) => excludePatterns.some((p) => path.matchesGlob(relPath(file), p))
                 ]
             })
             if (excludePatterns.length > 0)
@@ -359,7 +363,7 @@ export class JunctionBackend {
         /*  stop filesystem watcher  */
         if (this.watcher !== null) {
             this.logger.info("stopping Filesystem watcher")
-            this.watcher.close()
+            await this.watcher.close()
             this.watcher = null
         }
 
@@ -372,6 +376,8 @@ export class JunctionBackend {
 
         /*  stop MQTT service (but only if we own the client)  */
         if (this.mqtt !== null) {
+            this.unobserve?.()
+            this.unobserve = null
             if (this.ownsMqtt) {
                 this.logger.info("stopping MQTT service")
                 await this.mqtt.endAsync(true)

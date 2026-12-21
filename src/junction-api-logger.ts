@@ -52,6 +52,9 @@ export type JunctionLogger = {
 /*  numeric severity order of the logging levels (ascending)  */
 const levelOrder: Record<LogLevel, number> = { debug: 1, info: 2, warn: 3, error: 4 }
 
+/*  the "pino-pretty" transport (worker thread) shared by all pino loggers  */
+let prettyTransport: ReturnType<typeof pino.transport> | null = null
+
 /*  establish a logging facility shared by all Junction services:
     by default it pretty-prints to the console via "pino-pretty"; when a
     "logSink" callback is supplied, pino is bypassed entirely and each
@@ -77,20 +80,20 @@ export function makeLogger (logLevel: LogLevel, logSink?: LogSink): JunctionLogg
     }
 
     /*  case 2: default pretty-printed console output via "pino-pretty"  */
+    prettyTransport ??= pino.transport({
+        target: "pino-pretty",
+        options: {
+            colorize:      process.stdout.isTTY,
+            customColors:  "info:blue,warn:yellow,error:red,message:reset",
+            translateTime: "UTC:yyyy-mm-dd HH:MM:ss.l",
+            ignore:        "pid,hostname"
+        }
+    })
     return pino({
         level: logLevel,
         formatters: {
             level: (label) => ({ level: label.toUpperCase() })
         },
-        timestamp: pino.stdTimeFunctions.isoTime,
-        transport: {
-            target: "pino-pretty",
-            options: {
-                colorize:      process.stdout.isTTY,
-                customColors:  "info:blue,warn:yellow,error:red,message:reset",
-                translateTime: "UTC:yyyy-mm-dd HH:MM:ss.l",
-                ignore:        "pid,hostname"
-            }
-        }
-    })
+        timestamp: pino.stdTimeFunctions.isoTime
+    }, prettyTransport)
 }
