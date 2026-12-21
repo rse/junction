@@ -10,6 +10,9 @@ global
     stats timeout   2m
     user            app
     group           app
+{%- if isRoot %}
+    chroot          auto
+{%- endif %}
     maxconn         4096
     nbthread        16
 

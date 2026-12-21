@@ -33,7 +33,7 @@ import type { ChildProcess }    from "node:child_process"
 
 /*  external dependencies  */
 import dotenvx                  from "@dotenvx/dotenvx"
-import yaml                     from "js-yaml"
+import * as yaml                from "js-yaml"
 import nunjucks                 from "nunjucks"
 import nunjucksAddons           from "@rse/nunjucks-addons"
 import * as v                   from "valibot"
@@ -363,6 +363,9 @@ export class JunctionOrchestrator {
         const here = path.dirname(fileURLToPath(import.meta.url))
         const srcDir = path.resolve(here, "..", "src", "templates")
 
+        /*  HAProxy can chroot(2) only when started as root  */
+        const isRoot = process.getuid !== undefined && process.getuid() === 0
+
         /*  generate ROUTER configuration  */
         let srcFile
         let dstFile
@@ -378,7 +381,7 @@ export class JunctionOrchestrator {
             throw new Error("invalid router type")
         const src = await fs.readFile(srcFile, "utf8")
         this.logger.info(`pass 1: read:  "${srcFile}"`)
-        const dst = env.renderString(src, { ...config })
+        const dst = env.renderString(src, { ...config, isRoot })
         await fs.writeFile(dstFile, dst, { encoding: "utf8", mode: 0o644 })
         await fs.chmod(dstFile, 0o644)
         this.logger.info(`pass 1: wrote: "${dstFile}"`)
@@ -462,6 +465,7 @@ export class JunctionOrchestrator {
             const dst = env.renderString(src, {
                 ...config,
                 logLevel: this.options.logLevel,
+                isRoot,
                 instance: { index: i, total: proxyCount, port }
             })
             await fs.writeFile(dstFile, dst, { encoding: "utf8", mode: 0o644 })
