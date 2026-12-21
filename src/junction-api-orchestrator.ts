@@ -320,17 +320,25 @@ export class JunctionOrchestrator {
 
             /*  descend into the parent of the addressed leaf  */
             let node: any = raw
-            let ok = true
+            let depth = -1
             for (let i = 0; i < segs.length - 1; i++) {
                 const key = /^[0-9]+$/.test(segs[i]) ? Number(segs[i]) : segs[i]
                 if (node === null || typeof node !== "object" || !Object.prototype.hasOwnProperty.call(node, key)) {
-                    ok = false
+                    depth = i
                     break
                 }
                 node = node[key]
             }
             const path = segs.join(".")
-            if (!ok || node === null || typeof node !== "object") {
+
+            /*  an override of a sub-section the config does not define at all (e.g. a
+                broker instance of another deployment sharing the same ".env" file) is
+                expected, while an unknown top-level section is likely a typo  */
+            if (depth > 0) {
+                this.logger.info(`config: env override: ${name}: no such config section "${segs.slice(0, depth + 1).join(".")}" (skipped)`)
+                continue
+            }
+            if (depth === 0 || node === null || typeof node !== "object") {
                 this.logger.warn(`config: env override: ${name}: no such config path "${path}" (skipped)`)
                 continue
             }

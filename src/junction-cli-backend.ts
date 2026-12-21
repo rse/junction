@@ -40,6 +40,7 @@ type Opts = {
     timeout:   number
     codec:     Codec
     share?:    string
+    ttl?:      number
 }
 
 /*  configure a commander sub-command for the backend service  */
@@ -76,6 +77,14 @@ export function configureCommand (program: Command): Command {
             .default("json"))
         .addOption(new Option("-s, --share <group>",
             "MQTT5 shared-subscription group for load-balancing fetch requests across a backend cluster"))
+        .addOption(new Option("-t, --ttl <seconds>",
+            "Caching lifetime of resources in frontend and clients (e.g. 2 for development, default: frontend default of 3600)")
+            .argParser((v: string) => {
+                const n = Number(v)
+                if (!Number.isInteger(n) || n <= 0)
+                    throw new InvalidArgumentError("expected a positive integer")
+                return n
+            }))
         .action(async (opts: Opts) => {
             /*  establish service  */
             const service = new JunctionBackend({
@@ -86,7 +95,8 @@ export function configureCommand (program: Command): Command {
                 exclude:   opts.exclude,
                 timeout:   opts.timeout,
                 codec:     opts.codec,
-                share:     opts.share
+                share:     opts.share,
+                ttl:       opts.ttl
             })
             await service.start()
 

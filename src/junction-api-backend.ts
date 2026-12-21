@@ -61,6 +61,11 @@ type Options = {
     timeout:   number
     codec:     "json" | "cbor"
     share?:    string
+
+    /*  the caching lifetime (in seconds) of a resource in the frontend and
+        its clients, e.g. a short one in development, so a changed resource
+        shows up on reload, where an absent one is the frontend default  */
+    ttl?:      number
 }
 
 /*  service  */
@@ -230,6 +235,10 @@ export class JunctionBackend {
                     pollInterval:       200
                 },
                 persistent:             true,
+
+                /*  report no file present on start, as the frontend fetches it on demand
+                    anyway, while refreshing all of them at once floods the broker  */
+                ignoreInitial:          true,
                 atomic:                 1000,
                 alwaysStat:             true,
                 interval:               200,
@@ -350,6 +359,8 @@ export class JunctionBackend {
             info.meta.path = filePath
             info.meta.type = type
             info.meta.modified = stat.mtimeMs
+            if (this.options.ttl !== undefined)
+                info.meta.ttl = this.options.ttl * 1000
         }})
 
         /*  update state  */

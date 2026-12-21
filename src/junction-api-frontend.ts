@@ -347,9 +347,15 @@ export class JunctionFrontend {
         mqttp.service("frontend/refresh", async (path: string) => {
             this.logger.info(`cache: REFRESH: path: "${path}"`)
             evictPath(path)
-            const resource = await loadResource(path)
-            if (resource !== undefined)
-                this.cache.set(resource.path ?? path, resource, { ttl: resource.ttl })
+
+            /*  re-fetch the resource in the background and answer at once, as
+                fetching a large resource can exceed the timeout of the call  */
+            loadResource(path).then((resource) => {
+                if (resource !== undefined)
+                    this.cache.set(resource.path ?? path, resource, { ttl: resource.ttl })
+            }).catch((err: unknown) => {
+                this.logger.warn(`cache: REFRESH: path: "${path}": re-fetch failed: ${err instanceof Error ? err.message : String(err)}`)
+            })
             return true
         })
         mqttp.service("frontend/delete", async (path: string) => {

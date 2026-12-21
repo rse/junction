@@ -114,8 +114,10 @@ HTTP client → [frontend] →(MQTT)→ broker →(MQTT)→ [backend] → filesy
   and backend accept `-c/--connect <url>`, `-L/--log-level`,
   `-T/--timeout` (MQTT+ request timeout, ms, default 4000), `-C/--codec`
   (`json`|`cbor`, default `json`). Frontend additionally takes
-  `-l/--listen <url>`; backend takes `-d/--directory <path>` and
-  repeatable `-e/--exclude <glob>`. Broker takes `-l/--listen <mqtt-url>`
+  `-l/--listen <url>`; backend takes `-d/--directory <path>`,
+  repeatable `-e/--exclude <glob>`, and `-t/--ttl <seconds>` (caching
+  lifetime of resources, e.g. 2 for development, default: the frontend
+  default of 1h). Broker takes `-l/--listen <mqtt-url>`
   and `-L/--log-level`. Orchestrator takes mandatory `-c/--config <file>`
   plus `-e/--env-file <file>`, `-d/--directory <dir>` (run dir),
   `-p/--prune`, `-n/--dry-run`, and `-L/--log-level`.
