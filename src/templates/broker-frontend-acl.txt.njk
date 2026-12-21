@@ -21,7 +21,7 @@ pattern read      backend/+/service-call-response/%c
 
 topic   read      frontend/+/service-call-request/any
 pattern read      frontend/+/service-call-request/%c
-pattern write     frontend/+/service-call-response/+
+topic   write     frontend/+/service-call-response/+
 
 #   ---- source fetch ----
 
@@ -39,4 +39,4 @@ pattern read      backend/+/sink-push-response/%c
 
 topic   read      frontend/+/sink-push-request/any
 pattern read      frontend/+/sink-push-request/%c
-pattern write     frontend/+/sink-push-response/+
+topic   write     frontend/+/sink-push-response/+

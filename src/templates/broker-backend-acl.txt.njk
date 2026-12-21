@@ -31,7 +31,7 @@ topic   read      backend/+/service-call-request/any
 topic   read      $share/backend/backend/+/service-call-request/any
 pattern read      backend/+/service-call-request/%c
 pattern read      $share/backend/backend/+/service-call-request/%c
-pattern write     backend/+/service-call-response/+
+topic   write     backend/+/service-call-response/+
 
 topic   write     frontend/+/service-call-request/+
 pattern read      frontend/+/service-call-response/%c
