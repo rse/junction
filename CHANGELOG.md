@@ -5,6 +5,12 @@ ChangeLog
 0.9.12 (2026-12-21)
 -------------------
 
+- FEATURE [code, docs]: add backend `-t/--ttl <seconds>` option for the caching lifetime of resources in frontend and clients
+- IMPROVEMENT [code]: demote per-message MQTT+ log records from info to debug in frontend and backend to reduce logging noise
+- IMPROVEMENT [code]: log env overrides of config sub-sections not defined at all as info instead of warning in orchestrator
+- BUGFIX [code]: re-fetch refreshed resources in the background in frontend and skip initial watcher events in backend, to avoid timeouts and broker flooding
+- CLEANUP [infr]: build only the `junction` image in the `package` target, no longer the HAProxy and Mosquitto images
+
 0.9.11 (2026-12-21)
 -------------------
 
