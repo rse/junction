@@ -2,6 +2,14 @@
 ChangeLog
 =========
 
+0.9.11 (2026-12-21)
+-------------------
+
+- BUGFIX [code]: use `topic` instead of `pattern` for the response write rules of the broker ACLs
+- BUGFIX [code]: enable HAProxy `chroot auto` in orchestrator-generated configs when running as root
+- BUGFIX [code]: prefer extension-based MIME type over generic `application/xml` (e.g. SVG) in backend
+- UPDATE [infr, code]: upgrade NPM and Docker container dependencies, adjusting typed Hapi routes
+
 0.9.10 (2026-07-27)
 -------------------
 
