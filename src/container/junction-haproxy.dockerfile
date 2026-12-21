@@ -6,7 +6,7 @@
 ARG         IMAGE_PREFIX=ghcr.io/rse/
 ARG         IMAGE_NAME=junction-haproxy
 ARG         IMAGE_VERSION=0.9.0
-ARG         IMAGE_RELEASE=20260527
+ARG         IMAGE_RELEASE=20261221
 ARG         IMAGE_ALIAS=latest
 
 #   derive image from a certain base image
@@ -22,7 +22,7 @@ RUN         apt update && \
 WORKDIR     /tmp/build
 
 #   build HAProxy
-ENV         VERSION_HAPROXY_MAJOR=3.3
+ENV         VERSION_HAPROXY_MAJOR=3.4
 ENV         VERSION_HAPROXY_MINOR=10
 ENV         VERSION_HAPROXY=${VERSION_HAPROXY_MAJOR}.${VERSION_HAPROXY_MINOR}
 RUN         curl -s -k -L \

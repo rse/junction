@@ -6,11 +6,11 @@
 ARG         IMAGE_PREFIX=ghcr.io/rse/
 ARG         IMAGE_NAME=junction-mosquitto
 ARG         IMAGE_VERSION=0.9.0
-ARG         IMAGE_RELEASE=20260527
+ARG         IMAGE_RELEASE=20261221
 ARG         IMAGE_ALIAS=latest
 
 #   derive image from a certain base image
-FROM        golang:1.26.3-trixie
+FROM        golang:1.27.5-trixie
 
 #   add additional build tools
 RUN         apt-get update && \
@@ -38,7 +38,7 @@ RUN         cd cJSON-${VERSION_CJSON} && \
             make install
 
 #   build libwebsockets
-ENV         VERSION_LIBWEBSOCKETS=4.5.8
+ENV         VERSION_LIBWEBSOCKETS=5.1.0
 RUN         curl -sSkL https://github.com/warmcat/libwebsockets/archive/v${VERSION_LIBWEBSOCKETS}.tar.gz | \
                 tar zxf -
 RUN         cd libwebsockets-${VERSION_LIBWEBSOCKETS} && \
@@ -54,6 +54,7 @@ RUN         cd libwebsockets-${VERSION_LIBWEBSOCKETS} && \
                 -DLWS_WITH_SSL=ON \
                 -DLWS_WITH_ZLIB=ON \
                 -DLWS_WITH_HTTP2=ON \
+                -DLWS_WITH_HTTP3=OFF \
                 -DLWS_WITH_LIBEV=OFF \
                 -DLWS_WITH_LIBUV=OFF \
                 -DLWS_WITH_EXTERNAL_POLL=ON \
@@ -66,7 +67,7 @@ RUN         cd libwebsockets-${VERSION_LIBWEBSOCKETS} && \
             make install
 
 #   build Mosquitto
-ENV         VERSION_MOSQUITTO=2.1.2
+ENV         VERSION_MOSQUITTO=2.1.4
 RUN         curl -sSkL https://mosquitto.org/files/source/mosquitto-${VERSION_MOSQUITTO}.tar.gz | \
                 tar zxf -
 COPY        junction-mosquitto.patch .
